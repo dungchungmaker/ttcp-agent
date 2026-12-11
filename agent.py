@@ -14,18 +14,31 @@ TRUSTED = ["hnx.vn", "hsx.vn", "ssc.gov.vn", "vsd.vn", "incomex.com.vn", "dabaco
            "baodautu.vn", "vietnambiz.vn", "tuoitre.vn", "thanhnien.vn", "nhandan.vn",
            "baochinhphu.vn", "baophapluat.vn"]
 MAX_AGE_DAYS, MAX_PER_RUN = 3, 20
+RETRIES, PAUSE_BETWEEN_STOCKS = 4, 5   # thử lại khi Google chặn tạm (429/503); nghỉ giữa các mã (giây)
 STATE = Path(__file__).with_name("seen.json")
 
 def trusted(url):
     host = urlparse(url).hostname or ""
     return any(host == d or host.endswith("." + d) for d in TRUSTED)
 
+def get_rss(url):
+    """Tải RSS; gặp 429/503 (Google chặn tạm thời) thì chờ rồi thử lại."""
+    for i in range(RETRIES):
+        r = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0"})
+        if r.status_code in (429, 503) and i < RETRIES - 1:
+            wait = int(r.headers.get("Retry-After", "0") or 0) if r.headers.get("Retry-After", "").isdigit() else 0
+            wait = max(wait, 15 * (i + 1))   # 15s, 30s, 45s
+            print(f"  Google trả {r.status_code}, chờ {wait}s rồi thử lại ({i + 1}/{RETRIES - 1})")
+            time.sleep(wait)
+            continue
+        r.raise_for_status()
+        return r.content
+
 def fetch(code, query):
     url = ("https://news.google.com/rss/search?q=" + quote(f"{query} when:{MAX_AGE_DAYS}d")
            + "&hl=vi&gl=VN&ceid=VN:vi")
-    r = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0"})
-    r.raise_for_status()
-    for e in feedparser.parse(r.content).entries:
+    content = get_rss(url)
+    for e in feedparser.parse(content).entries:
         src = e.get("source", {})
         ts = calendar.timegm(e.published_parsed) if e.get("published_parsed") else 0
         if not trusted(src.get("href", "")) or time.time() - ts > MAX_AGE_DAYS * 86400:
@@ -73,7 +86,9 @@ def notify(item):
 def main():
     seen = json.loads(STATE.read_text()) if STATE.exists() else {}
     items, errors = [], 0
-    for code, query in STOCKS.items():
+    for n, (code, query) in enumerate(STOCKS.items()):
+        if n:
+            time.sleep(PAUSE_BETWEEN_STOCKS)   # nghỉ giữa các mã để Google không chặn
         try:
             found = list(fetch(code, query))
             print(code, len(found), "tin")
@@ -88,8 +103,10 @@ def main():
         time.sleep(1)
     seen = {k: v for k, v in seen.items() if time.time() - v < 30 * 86400}
     STATE.write_text(json.dumps(seen))
-    if errors:
-        sys.exit(1)  # GitHub sẽ báo lỗi qua email
+    # Chỉ báo thất bại (GitHub gửi email) khi TẤT CẢ các mã đều lỗi;
+    # một vài mã lỗi tạm thời thì chỉ ghi log, lần chạy sau sẽ lấy lại.
+    if errors == len(STOCKS):
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()
