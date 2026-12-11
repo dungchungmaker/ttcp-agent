@@ -10,3 +10,4 @@ TRUSTED = ["hnx.vn", "hsx.vn", "ssc.gov.vn", "vsd.vn", "incomex.com.vn", "dabaco
            "baodautu.vn", "vietnambiz.vn", "tuoitre.vn", "thanhnien.vn", "nhandan.vn",
            "baochinhphu.vn", "baophapluat.vn"]
 MAX_AGE_DAYS, MAX_PER_RUN = 3, 20
+RETRIES, PAUSE_BETWEEN_STOCKS = 4, 5   # thử lại khi Google chặn tạm (429/503); nghỉ giữa các mã (giây)
