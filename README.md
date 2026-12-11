@@ -8,4 +8,4 @@
 4. Actions → stock-agent → Run workflow để chạy thử.
 
 Chạy thử trên máy: `pip install -r requirements.txt && python agent.py` (Python 3.12).
-Đổi mã hoặc nguồn tin: sửa STOCKS, TRUSTED trong agent.py.
+Đổi mã hoặc nguồn tin: sửa STOCKS, TRUSTED trong `ttcp/config.py`.
